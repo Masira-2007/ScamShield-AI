@@ -34,8 +34,9 @@ function initializeNavigation() {
   navigation.querySelectorAll("a").forEach((link) => link.addEventListener("click", closeMenu));
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
+      const menuWasOpen = toggle.getAttribute("aria-expanded") === "true";
       closeMenu();
-      toggle.focus();
+      if (menuWasOpen) toggle.focus();
     }
   });
   document.addEventListener("click", (event) => {

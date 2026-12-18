@@ -16,11 +16,12 @@
   }
 
   .hero-grid {
+    min-height: 390px;
     gap: 22px;
   }
 
   .hero-visual {
-    min-height: 410px;
+    min-height: 380px;
   }
 
   .visual-float--top {
@@ -32,7 +33,7 @@
   }
 }
 
-@media (max-width: 800px) {
+@media (max-width: 900px) {
   .menu-toggle {
     position: relative;
     z-index: 2;
@@ -99,7 +100,7 @@
   }
 
   .primary-navigation > a:not(.button) {
-    min-height: 43px;
+    min-height: 48px;
     border-bottom: 1px solid #f2eff7;
   }
 
@@ -109,16 +110,33 @@
 
   .primary-navigation .nav-cta {
     margin-top: 13px;
+    min-height: 48px;
   }
 
   .hero {
-    padding-top: 53px;
+    padding-top: 30px;
   }
 
   .hero-grid {
     min-height: auto;
-    grid-template-columns: 1fr 0.9fr;
-    gap: 15px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .hero-copy {
+    max-width: 760px;
+  }
+
+  .hero-visual {
+    width: min(100%, 520px);
+    min-height: 285px;
+    margin-inline: auto;
+  }
+
+  .hero-bottom {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    padding-top: 10px;
   }
 
   .hero h1 {
@@ -134,13 +152,13 @@
   }
 
   .visual-float--top {
-    top: 48px;
-    right: -5px;
+    top: 26px;
+    right: 0;
   }
 
   .visual-float--bottom {
-    bottom: 40px;
-    left: -6px;
+    bottom: 19px;
+    left: 0;
   }
 
   .section {
@@ -149,6 +167,9 @@
 
   .scanner-grid {
     grid-template-columns: 1fr;
+    max-width: 780px;
+    margin-inline: auto;
+    gap: 18px;
   }
 
   .scanner-card {
@@ -178,12 +199,18 @@
   }
 
   .brand-logo {
-    max-width: 34px;
+    width: 100%;
+    height: 100%;
+  }
+
+  .brand-logo-slot:not(:empty) {
+    width: 34px;
     height: 34px;
+    flex-basis: 34px;
   }
 
   .hero {
-    padding: 47px 0 22px;
+    padding: 23px 0 16px;
   }
 
   .hero-grid {
@@ -227,38 +254,54 @@
   }
 
   .hero-visual {
-    min-height: 365px;
-    margin-top: 6px;
+    min-height: 195px;
+    margin-top: 0;
   }
 
   .visual-card--main {
-    width: min(315px, 74%);
-    padding: 19px 21px;
+    width: min(260px, 76%);
+    padding: 12px 15px;
   }
 
   .visual-card--back {
-    width: min(295px, 70%);
-    height: 305px;
+    width: min(244px, 72%);
+    height: 178px;
   }
 
   .visual-shield {
-    width: 93px;
-    height: 101px;
-    margin-top: 24px;
+    width: 59px;
+    height: 65px;
+    margin: 8px auto 8px;
   }
 
   .visual-shield svg {
-    width: 54px;
+    width: 39px;
+  }
+
+  .visual-title {
+    font-size: 16px;
+  }
+
+  .visual-subtitle {
+    margin-bottom: 9px;
+  }
+
+  .visual-progress {
+    margin-bottom: 10px;
+  }
+
+  .visual-float {
+    display: none;
   }
 
   .visual-float--top {
-    top: 32px;
-    right: -2px;
+    top: 12px;
+    right: 1px;
   }
 
   .visual-float--bottom {
-    bottom: 22px;
-    left: -2px;
+    bottom: 8px;
+    left: 1px;
   }
 
   .visual-float strong {
@@ -335,6 +378,11 @@
 
   .field-label-row {
     align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .language-field {
+    margin-left: auto;
   }
 
   .field textarea {
@@ -410,6 +458,19 @@
 
   .brand-wordmark {
     font-size: 17px;
+  }
+
+  .hero .eyebrow {
+    font-size: 8px;
+    letter-spacing: 0.08em;
+  }
+
+  .hero-visual {
+    min-height: 205px;
+  }
+
+  .visual-float {
+    display: none;
   }
 
   .form-actions {

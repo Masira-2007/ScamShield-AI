@@ -149,12 +149,25 @@ svg {
   display: none;
 }
 
+.brand-logo-slot:not(:empty) {
+  display: inline-grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  overflow: hidden;
+  place-items: center;
+  border: 1px solid rgba(23, 21, 45, 0.12);
+  border-radius: 12px;
+  background: #07070c;
+  box-shadow: 0 5px 13px rgba(23, 21, 45, 0.16);
+}
+
 .brand-logo {
   display: block;
-  width: auto;
-  max-width: 40px;
-  height: 40px;
-  object-fit: contain;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  object-fit: cover;
 }
 
 .primary-navigation {
@@ -213,6 +226,7 @@ svg {
   border-radius: 14px;
   padding: 0 22px;
   cursor: pointer;
+  touch-action: manipulation;
   font-size: 14px;
   font-weight: 750;
   line-height: 1.2;
@@ -278,7 +292,7 @@ svg {
 .hero {
   position: relative;
   overflow: hidden;
-  padding: 76px 0 30px;
+  padding: 30px 0 16px;
   background:
     radial-gradient(ellipse at 75% 9%, rgba(201, 184, 255, 0.32), transparent 29%),
     linear-gradient(114deg, #fbfaff 0%, #f4f0ff 58%, #fff8fe 100%);
@@ -288,15 +302,15 @@ svg {
   position: relative;
   z-index: 1;
   display: grid;
-  min-height: 500px;
+  min-height: 430px;
   align-items: center;
   grid-template-columns: 1.02fr 0.98fr;
-  gap: 48px;
+  gap: clamp(24px, 4vw, 44px);
 }
 
 .hero-copy {
   max-width: 590px;
-  padding-block: 24px;
+  padding-block: 0;
 }
 
 .eyebrow {
@@ -377,7 +391,7 @@ p {
 .hero-visual {
   position: relative;
   display: grid;
-  min-height: 470px;
+  min-height: 420px;
   place-items: center;
 }
 
@@ -626,7 +640,7 @@ p {
   align-items: center;
   justify-content: center;
   gap: 16px;
-  padding-top: 24px;
+  padding-top: 14px;
   color: #918ba2;
   font-size: 9px;
   font-weight: 800;
@@ -845,6 +859,12 @@ p {
   box-shadow: var(--shadow-card);
 }
 
+.scanner-card,
+.scanner-card form,
+.scanner-card .field {
+  min-width: 0;
+}
+
 .scanner-card-heading {
   display: flex;
   align-items: center;
@@ -929,6 +949,7 @@ p {
   color: var(--navy);
   background: #fdfcff;
   font-size: 13px;
+  overflow-wrap: anywhere;
   line-height: 1.65;
   transition: border-color 150ms ease, box-shadow 150ms ease, background 150ms ease;
 }

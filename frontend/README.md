@@ -14,17 +14,15 @@ In another terminal, serve this directory over HTTP:
     cd frontend
     python -m http.server 5173
 
-Open http://127.0.0.1:5173. The backend defaults to http://127.0.0.1:5000, and its CORS defaults allow the local port 5173.
+Open http://127.0.0.1:5173. The frontend uses the deployed ScamShield API by default so local previews can scan without a local backend process.
 
-Change the API base URL in js/config.js if the backend is hosted elsewhere. Do not put credentials or secrets in this public frontend configuration.
+To use a local Flask backend at http://127.0.0.1:5000, open http://127.0.0.1:5173/?api=local. The backend CORS configuration must allow the frontend origin. Do not put credentials or secrets in this public frontend configuration.
 
 ## Logo asset
 
-The original ScamShield AI logo was not available in the repository or task files when this frontend was built. Place the original, unmodified image at:
+The provided shield artwork is used as the brand mark in the header, footer, and favicon. Its proportions are preserved; only the surrounding image-preview frame was cropped. The ScamShield AI wordmark remains live text for readability.
 
-    frontend/assets/images/scamshield-logo.png
-
-Then set logoAssetAvailable to true in js/config.js. The frontend will display that image in the header and footer without stretching it. Until the original is supplied, the page uses the official brand name as text and does not create a replacement logo.
+Asset: `assets/images/scamshield-logo.png`.
 
 ## API integration
 
