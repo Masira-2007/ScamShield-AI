@@ -1,72 +1,45 @@
-"""Versioned JSON endpoints for message and URL analysis."""
+"""Compatibility endpoint for clients using the initial hackathon contract."""
 
 from uuid import uuid4
 
-from flask import Blueprint, current_app, jsonify, request
-from werkzeug.exceptions import BadRequest
+from flask import Blueprint, current_app, jsonify
+
+from .utils.validators import (
+    RequestValidationError,
+    read_json_object,
+    requested_language,
+    required_text,
+)
 
 
-api = Blueprint("api", __name__)
+api = Blueprint("legacy_api", __name__)
 ALLOWED_CONTENT_TYPES = {"sms", "whatsapp", "email", "url"}
-MAX_TEXT_LENGTH = 10_000
-
-
-def _error(code: str, message: str, status: int):
-    return jsonify(error={"code": code, "message": message}), status
-
-
-@api.get("/health")
-def health():
-    """Return a lightweight service liveness response."""
-    return jsonify(status="ok")
 
 
 @api.post("/api/v1/analyze")
 def analyze():
-    """Validate an analysis request and return explainable risk results."""
-    if not request.is_json:
-        return _error(
-            "invalid_content_type",
-            "Send the request as application/json.",
-            400,
-        )
-
-    try:
-        payload = request.get_json()
-    except BadRequest:
-        return _error("invalid_json", "The request body must contain valid JSON.", 400)
-
-    if not isinstance(payload, dict):
-        return _error("invalid_payload", "The JSON body must be an object.", 400)
-
+    payload = read_json_object()
     content_type = payload.get("content_type")
-    if (
-        not isinstance(content_type, str)
-        or content_type.strip().lower() not in ALLOWED_CONTENT_TYPES
-    ):
-        return _error(
+    if not isinstance(content_type, str):
+        raise RequestValidationError(
             "invalid_content_type",
             "content_type must be sms, whatsapp, email, or url.",
-            400,
         )
 
-    text = payload.get("text")
-    if not isinstance(text, str):
-        return _error("invalid_text", "text must be a string.", 400)
-
-    text = text.strip()
-    if not text:
-        return _error("empty_text", "text must not be empty.", 400)
-    if len(text) > MAX_TEXT_LENGTH:
-        return _error(
-            "input_too_large",
-            f"text must be {MAX_TEXT_LENGTH} characters or fewer.",
-            413,
+    content_type = content_type.strip().lower()
+    if content_type not in ALLOWED_CONTENT_TYPES:
+        raise RequestValidationError(
+            "invalid_content_type",
+            "content_type must be sms, whatsapp, email, or url.",
         )
 
-    result = current_app.extensions["scam_analyzer"].analyze(
-        content_type.strip().lower(),
-        text,
-    )
-    result["request_id"] = str(uuid4())
+    text = required_text(payload, "text", 10_000)
+    language = requested_language(payload)
+
+    if content_type == "url":
+        result = current_app.extensions["url_service"].analyze(text, language)
+    else:
+        result = current_app.extensions["message_service"].analyze(text, language)
+    result["contentType"] = content_type
+    result["requestId"] = str(uuid4())
     return jsonify(result)
