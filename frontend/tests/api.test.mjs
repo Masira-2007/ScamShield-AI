@@ -9,8 +9,16 @@ globalThis.window = {
   clearTimeout
 };
 
-const { analyzeMessage, analyzeUrl, checkHealth, ApiError } = await import("../js/api.js");
-const { validateMessageInput, validateUrlInput } = await import("../js/scanner.js");
+const { analyzeMessage, analyzeScreenshot, analyzeUrl, checkHealth, ApiError } = await import("../js/api.js");
+const {
+  isScreenshotAnalysisAvailable,
+  validateMessageInput,
+  validateScreenshotInput,
+  validateUrlInput
+} = await import("../js/scanner.js");
+const { translateText } = await import("../js/api.js");
+const { SUPPORTED_LANGUAGES, translationCoverage } = await import("../js/language.js");
+const { translate } = await import("../js/translations.js");
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
@@ -65,12 +73,95 @@ test("URL analysis posts text to the backend without navigating to it", async ()
     return jsonResponse(successfulAnalysis({ riskLevel: "MEDIUM", riskScore: 48 }));
   };
 
-  const result = await analyzeUrl("https://example.com/path", "hi");
+  const exactUrl = "https://example.com/path?next=%E0%A4%B9%E0%A4%BF";
+  const result = await analyzeUrl(exactUrl, "en");
 
   assert.equal(captured.url, "http://api.test/api/analyze/url");
-  assert.deepEqual(JSON.parse(captured.options.body), { url: "https://example.com/path", language: "hi" });
+  assert.deepEqual(JSON.parse(captured.options.body), { url: exactUrl, language: "en" });
   assert.equal(result.riskLevel, "MEDIUM");
   assert.equal(result.riskScore, 48);
+});
+
+test("screenshot analysis posts multipart image data without opening or storing it", async () => {
+  let captured;
+  globalThis.fetch = async (url, options) => {
+    captured = { url, options };
+    return jsonResponse(successfulAnalysis({
+      analysisMethod: "openai_vlm",
+      visualContext: "A payment notice is visible.",
+      suspiciousIndicators: ["Urgent payment wording."],
+      uncertainty: "moderate",
+      uncertaintyReasons: ["Sender details are not visible."]
+    }));
+  };
+  const image = new Blob(["test image bytes"], { type: "image/png" });
+  Object.defineProperty(image, "name", { value: "notice.png" });
+
+  const result = await analyzeScreenshot(image, "en");
+
+  assert.equal(captured.url, "http://api.test/api/analyze/screenshot");
+  assert.equal(captured.options.method, "POST");
+  assert.equal(captured.options.credentials, "omit");
+  assert.equal(captured.options.headers, undefined);
+  assert.ok(captured.options.body instanceof FormData);
+  assert.equal(captured.options.body.get("file").name, "notice.png");
+  assert.equal(captured.options.body.get("language"), "en");
+  assert.equal(result.analysisMethod, "openai_vlm");
+  assert.equal(result.visualContext, "A payment notice is visible.");
+  assert.deepEqual(result.suspiciousIndicators, ["Urgent payment wording."]);
+  assert.equal(result.uncertainty, "moderate");
+});
+
+test("screenshot API rejects a missing file before creating a request", async () => {
+  await assert.rejects(
+    analyzeScreenshot(null, "en"),
+    (error) => error instanceof ApiError && error.code === "invalid_file"
+  );
+});
+
+test("screenshot API preserves the provider credits error for an honest UI message", async () => {
+  globalThis.fetch = async () => jsonResponse({
+    success: false,
+    error: {
+      code: "provider_credits_exhausted",
+      message: "Live AI is unavailable because the provider account has no available API credits."
+    }
+  }, 429);
+
+  const image = new Blob(["test image bytes"], { type: "image/png" });
+  Object.defineProperty(image, "name", { value: "notice.png" });
+  await assert.rejects(
+    analyzeScreenshot(image, "en"),
+    (error) => error instanceof ApiError
+      && error.status === 429
+      && error.code === "provider_credits_exhausted"
+      && error.message.includes("no available API credits")
+  );
+});
+
+test("screenshot analysis is unavailable when provider configuration or credits block VLM", () => {
+  const ready = {
+    serviceAvailable: true,
+    screenshotVLMEndpoint: true,
+    screenshotImageValidation: true,
+    screenshotVLM: true,
+    aiProviderIssue: null
+  };
+  assert.equal(isScreenshotAnalysisAvailable(ready), true);
+
+  for (const aiProviderIssue of [
+    "provider_credits_exhausted",
+    "provider_auth_failed",
+    "provider_model_unavailable"
+  ]) {
+    assert.equal(
+      isScreenshotAnalysisAvailable({ ...ready, aiProviderIssue }),
+      false,
+      aiProviderIssue
+    );
+  }
+  assert.equal(isScreenshotAnalysisAvailable({ ...ready, serviceAvailable: false }), false);
+  assert.equal(isScreenshotAnalysisAvailable({ ...ready, screenshotVLM: false }), false);
 });
 
 test("LOW, MEDIUM, and HIGH risk levels are preserved from backend responses", async () => {
@@ -91,13 +182,30 @@ test("message and URL input validation matches backend limits and schemes", () =
   assert.equal(validateUrlInput("http://192.0.2.1/path"), "");
   assert.notEqual(validateUrlInput("javascript:alert(1)"), "");
   assert.notEqual(validateUrlInput("example.com"), "");
+  assert.notEqual(validateUrlInput(" https://example.com "), "");
+});
+
+test("screenshot input validation accepts only bounded JPG, PNG, and WEBP images", () => {
+  assert.notEqual(validateScreenshotInput(null), "");
+  assert.equal(validateScreenshotInput({ name: "screen.png", type: "image/png", size: 10 }), "");
+  assert.equal(validateScreenshotInput({ name: "screen.jpg", type: "image/jpeg", size: 10 }), "");
+  assert.equal(validateScreenshotInput({ name: "screen.webp", type: "image/webp", size: 10 }), "");
+  assert.equal(validateScreenshotInput({ name: "over-four-mb.png", type: "image/png", size: 4_100_000 }), "");
+  assert.notEqual(validateScreenshotInput({ name: "file.svg", type: "image/svg+xml", size: 10 }), "");
+  assert.notEqual(validateScreenshotInput({ name: "fake.png", type: "image/jpeg", size: 10 }), "");
+  assert.equal(validateScreenshotInput({ name: "limit.png", type: "image/png", size: 4_000_000 }), "");
+  assert.notEqual(validateScreenshotInput({ name: "large.png", type: "image/png", size: 4_200_001 }), "");
 });
 
 test("health check calls the existing backend health endpoint", async () => {
   let captured;
   globalThis.fetch = async (url, options) => {
     captured = { url, options };
-    return jsonResponse({ success: true, status: "ok" });
+    return jsonResponse({
+      success: true,
+      status: "ok",
+      capabilities: { aiMessageAnalysis: false, aiTranslation: false, aiProviderIssue: "provider_credits_exhausted", screenshotVLMEndpoint: true, screenshotVLM: false, screenshotImageValidation: true, screenshotMaxBytes: 4_200_000 }
+    });
   };
 
   const result = await checkHealth();
@@ -105,6 +213,48 @@ test("health check calls the existing backend health endpoint", async () => {
   assert.equal(captured.url, "http://api.test/api/health");
   assert.equal(captured.options.method, "GET");
   assert.equal(result.status, "ok");
+  assert.equal(result.capabilities.screenshotVLM, false);
+  assert.equal(result.capabilities.aiTranslation, false);
+  assert.equal(result.capabilities.aiProviderIssue, "provider_credits_exhausted");
+  assert.equal(result.capabilities.screenshotVLMEndpoint, true);
+  assert.equal(result.capabilities.screenshotMaxBytes, 4_200_000);
+});
+
+test("translation sends source text and target code to the backend", async () => {
+  let captured;
+  const source = "HIGH risk\nDo not share your OTP.";
+  globalThis.fetch = async (url, options) => {
+    captured = { url, options };
+    return jsonResponse({
+      success: true,
+      sourceLanguage: "en",
+      targetLanguage: "gu",
+      translatedText: "ઊંચું જોખમ\nતમારો OTP શેર ન કરો."
+    });
+  };
+
+  const result = await translateText(source, "gu");
+
+  assert.equal(captured.url, "http://api.test/api/translate");
+  assert.equal(captured.options.method, "POST");
+  assert.deepEqual(JSON.parse(captured.options.body), { text: source, targetLanguage: "gu" });
+  assert.equal(result.translatedText, "ઊંચું જોખમ\nતમારો OTP શેર ન કરો.");
+});
+
+test("translation rejects malformed success responses", async () => {
+  globalThis.fetch = async () => jsonResponse({ success: true, translatedText: "wrong language" });
+  await assert.rejects(translateText("Review this.", "ur"), (error) => error.code === "incomplete_response");
+});
+
+test("all ten site dictionaries cover every interface key and Urdu is RTL", async () => {
+  assert.deepEqual(SUPPORTED_LANGUAGES.map(({ value }) => value), ["en", "hi", "gu", "bn", "mr", "te", "ta", "ur", "kn", "ml"]);
+  for (const language of SUPPORTED_LANGUAGES) {
+    assert.equal(translationCoverage(language.value), true, language.value);
+    assert.match(translate("formatLimit", language.value), /\{maximum\}/);
+    assert.match(translate("errorTooLarge", language.value), /\{maximum\}/);
+    assert.match(translate("validateImageSize", language.value), /\{maximum\}/);
+  }
+  assert.equal(SUPPORTED_LANGUAGES.find(({ value }) => value === "ur").direction, "rtl");
 });
 
 test("HTTP errors surface the backend JSON message", async () => {

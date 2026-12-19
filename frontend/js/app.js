@@ -1,4 +1,5 @@
 import { checkHealth } from "./api.js";
+import { initializeLanguage, t } from "./language.js";
 import { initScanners } from "./scanner.js";
 
 function initializeBrandAssets() {
@@ -21,17 +22,21 @@ function initializeNavigation() {
   const navigation = document.getElementById("primary-navigation");
   const closeMenu = () => {
     toggle.setAttribute("aria-expanded", "false");
-    toggle.setAttribute("aria-label", "Open navigation menu");
+    toggle.setAttribute("aria-label", t("menuOpen"));
     navigation.classList.remove("is-open");
   };
 
   toggle.addEventListener("click", () => {
     const isOpen = toggle.getAttribute("aria-expanded") === "true";
     toggle.setAttribute("aria-expanded", String(!isOpen));
-    toggle.setAttribute("aria-label", isOpen ? "Open navigation menu" : "Close navigation menu");
+    toggle.setAttribute("aria-label", isOpen ? t("menuOpen") : t("menuClose"));
     navigation.classList.toggle("is-open", !isOpen);
   });
   navigation.querySelectorAll("a").forEach((link) => link.addEventListener("click", closeMenu));
+  window.addEventListener("scamshield:language-changed", () => {
+    toggle.setAttribute("aria-label", toggle.getAttribute("aria-expanded") === "true" ? t("menuClose") : t("menuOpen"));
+    closeMenu();
+  });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
       const menuWasOpen = toggle.getAttribute("aria-expanded") === "true";
@@ -84,15 +89,29 @@ function setServiceStatus(available) {
   const text = document.getElementById("service-status-text");
   status.classList.remove("service-status--checking", "service-status--online", "service-status--offline");
   status.classList.add(available ? "service-status--online" : "service-status--offline");
-  text.textContent = available ? "Analysis service connected" : "Analysis service unavailable";
+  text.textContent = available ? t("serviceOnline") : t("serviceOffline");
 }
 
 async function checkAnalysisService() {
   try {
-    await checkHealth();
+    const health = await checkHealth();
     setServiceStatus(true);
+    window.dispatchEvent(new CustomEvent("scamshield:capabilities", {
+      detail: { ...health.capabilities, serviceAvailable: true }
+    }));
   } catch {
     setServiceStatus(false);
+    window.dispatchEvent(new CustomEvent("scamshield:capabilities", {
+      detail: {
+        aiMessageAnalysis: false,
+        aiTranslation: false,
+        aiProviderIssue: null,
+        screenshotVLMEndpoint: false,
+        screenshotVLM: false,
+        screenshotImageValidation: false,
+        serviceAvailable: false
+      }
+    }));
   }
 }
 
@@ -104,6 +123,7 @@ function initializeFooter() {
   document.getElementById("copyright-year").textContent = String(new Date().getFullYear());
 }
 
+initializeLanguage();
 initializeBrandAssets();
 initializeNavigation();
 initializeRevealEffects();

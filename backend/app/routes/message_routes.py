@@ -14,7 +14,7 @@ MAX_MESSAGE_LENGTH = 10_000
 @message_routes.post("/api/analyze/message")
 def analyze_message():
     payload = read_json_object()
-    message = required_text(payload, "message", MAX_MESSAGE_LENGTH)
+    message = required_text(payload, "message", MAX_MESSAGE_LENGTH, preserve_whitespace=True)
     language = requested_language(payload)
 
     result = current_app.extensions["message_service"].analyze(message, language)

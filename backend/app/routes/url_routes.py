@@ -14,7 +14,7 @@ MAX_URL_LENGTH = 4_096
 @url_routes.post("/api/analyze/url")
 def analyze_url():
     payload = read_json_object()
-    url = required_text(payload, "url", MAX_URL_LENGTH)
+    url = required_text(payload, "url", MAX_URL_LENGTH, preserve_whitespace=True)
     language = requested_language(payload)
 
     result = current_app.extensions["url_service"].analyze(url, language)

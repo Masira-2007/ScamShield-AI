@@ -1,6 +1,6 @@
 # ScamShield AI Backend
 
-Flask REST API for ScamShield AI, the Code Duo project for PU Digital Hackathon 2.0. It analyzes suspicious SMS, WhatsApp messages, email text, and phishing URLs.
+Flask REST API for ScamShield AI, the Code Duo project for PU Digital Hackathon 2.0. It analyzes suspicious SMS, WhatsApp messages, email text, phishing URLs, and—when configured—screenshots through a vision-language model.
 
 ## Run locally
 
@@ -46,7 +46,19 @@ Scores are assessment scores, not probabilities or guarantees that content is fr
 
 Response:
 
-    {"success": true, "status": "ok"}
+    {
+      "success": true,
+      "status": "ok",
+      "capabilities": {
+        "aiMessageAnalysis": false,
+        "aiTranslation": false,
+        "screenshotVLMEndpoint": true,
+        "screenshotVLM": false,
+        "screenshotImageValidation": true
+      }
+    }
+
+Capability flags reflect the deployment configuration. Local message rules and URL analysis remain available when optional AI is not configured.
 
 ### Message analysis
 
@@ -59,7 +71,7 @@ Request:
       "language": "en"
     }
 
-The language field accepts en or hi and defaults to en. The message field must contain 1 to 10,000 characters.
+The language field accepts `en`, `hi`, `gu`, `bn`, `mr`, `te`, `ta`, `ur`, `kn`, or `ml`, and defaults to `en`. The message field must contain 1 to 10,000 characters. The frontend sends the original message and requests an English report; backend callers may request localized baseline output directly. The optional OpenAI message analysis is instructed to understand the supported scripts and return the requested language, but broad semantic accuracy has not been established with a labeled multilingual evaluation set.
 
 ### URL analysis
 
@@ -72,7 +84,19 @@ Request:
       "language": "en"
     }
 
-The URL field must contain 1 to 4,096 characters and use an http or https scheme. The language field is optional and accepts en or hi. URL parsing is local; submitted links are never opened, resolved, or fetched.
+The URL field must contain 1 to 4,096 characters and use an http or https scheme. The optional language field accepts the same ten codes. URL parsing is local; submitted links are never opened, resolved, or fetched. The frontend passes URL text unchanged and requests an English report.
+
+### Optional AI message analysis
+
+When `GEMINI_API_KEY` is configured, message analysis uses Gemini `generateContent` alongside local rules. Gemini is preferred when both provider keys exist. Responses identify `analysisMethod` as `ai_assisted_gemini`; the final score is the higher of the AI and local assessments, and the response explains when local checks raised it. If Gemini is not configured, the optional OpenAI Responses integration remains available as a fallback. Provider outages return an explicitly identified local fallback; no provider response is fabricated. Provider requests are not automatically retried. Without a configured provider, the existing rule-based analysis remains the default. This is an explainable assessment, not a trained ScamShield model, probability, or guarantee.
+
+### Optional screenshot VLM analysis
+
+    POST /api/analyze/screenshot
+
+Send `multipart/form-data` with an image in `file` and an optional `language` field (one of the ten supported codes). The endpoint accepts single-frame JPG/JPEG, PNG, or WEBP images up to `SCAMSHIELD_SCREENSHOT_MAX_BYTES` (4,200,000 bytes by default). The API checks extension, MIME type, actual image format, dimensions, and frame count before sending the actual image pixels to the configured vision-language model. The application does not save uploads as application data. Werkzeug may temporarily buffer multipart files in an OS-managed temporary file while parsing; Flask closes the upload stream when the request ends. The frontend requests an English report. The response follows the common analysis shape and adds `visualContext`, `suspiciousIndicators`, `inconsistencies`, `possibleEditingIndicators`, `scamPatterns`, `uncertainty`, and `uncertaintyReasons`. The provider is prompted to interpret the supported scripts, but no live multilingual VLM request has been verified without valid provider credentials.
+
+This route returns a controlled error if the provider is not configured or image validation is unavailable. Pillow is required for image validation and is declared in `requirements.txt`. Screenshot analysis is only available when both Pillow and a usable configured provider key are present. Gemini receives the uploaded image bytes as inline image data; the backend does not persist the screenshot. A screenshot cannot prove that a payment succeeded or that an image was edited. The default screenshot file limit is 4,200,000 bytes and can be changed with `SCAMSHIELD_SCREENSHOT_MAX_BYTES` (maximum 4,300,000 bytes). Keep at least 100,000 bytes of multipart overhead in `SCAMSHIELD_MAX_CONTENT_LENGTH`; the default 4,500,000-byte request limit is chosen to stay below the standard Vercel function body limit.
 
 ### Errors
 
@@ -86,14 +110,27 @@ Errors use one JSON shape:
       }
     }
 
-Malformed or invalid fields return HTTP 400. Non-JSON requests return HTTP 415. Oversized content returns HTTP 413. Unexpected failures return a generic HTTP 500 response without echoing submitted content.
+Malformed or invalid fields return HTTP 400. Non-JSON requests return HTTP 415. Oversized content returns HTTP 413. Provider failures use distinct safe codes: `provider_auth_failed` (HTTP 502 for an upstream 401), `provider_credits_exhausted` or `provider_rate_limited` (HTTP 429), `provider_timeout` (HTTP 504), `provider_network_error` (HTTP 503), and `provider_model_unavailable` (HTTP 502). Provider diagnostics log status, a sanitized provider error code, and exception type only; requests are not automatically retried. Unexpected failures return a generic HTTP 500 response without echoing submitted content.
 
 The initial hackathon endpoint, POST /api/v1/analyze, and GET /health remain as compatibility routes. New frontend work should use the endpoints above.
 
+### On-demand translation
+
+    POST /api/translate
+
+Request:
+
+    {
+      "text": "Verify through the official channel.",
+      "targetLanguage": "hi"
+    }
+
+This endpoint translates English report text to one of the supported language codes and returns `sourceLanguage`, `targetLanguage`, and `translatedText`. It accepts up to 10,000 characters, does not persist submitted text, and does not accept or modify a scanner verdict. English-to-English returns the source unchanged. Other target languages require a configured AI provider; Gemini is preferred when `GEMINI_API_KEY` is present, otherwise the optional OpenAI provider may be used. Missing configuration returns HTTP 503 and provider failures return a classified error rather than fabricated translation.
+
 ## Architecture
 
-    app/routes/       Flask health, message, and URL endpoints
-    app/services/     NLP normalization and message/URL analysis
+    app/routes/       Flask health, message, screenshot, and URL endpoints
+    app/services/     NLP, message/URL analysis, Gemini/OpenAI and VLM adapters
     app/models/        Optional replaceable classifier interface
     app/utils/         Request validation and shared risk scoring
     app/url_analyzer.py Offline URL structure checks
@@ -102,9 +139,9 @@ The initial hackathon endpoint, POST /api/v1/analyze, and GET /health remain as 
 
 ## Detection method and limitations
 
-The default runtime uses a documented, explainable rules baseline. It normalizes Unicode and whitespace, tokenizes English and Devanagari text for NLP features, checks scam indicators, and scores URL structure. The score bands are LOW (0–30), MEDIUM (31–65), and HIGH (66–100).
+The default message runtime uses a documented, explainable rules baseline. It normalizes Unicode and whitespace, tokenizes English and Devanagari text for NLP features, checks scam indicators, and scores URL structure. If a provider is configured, its message assessment is combined with local indicators and identified as AI-assisted. URL analysis remains local structural analysis. Screenshot analysis sends actual image inputs to the configured vision-language API; it is not an OCR-only feature. All modules use score bands LOW (0–30), MEDIUM (31–65), and HIGH (66–100).
 
-English and Hindi Devanagari patterns are covered by tests. Romanized Hindi, other languages, paraphrases outside the listed indicators, and evolving scam tactics have not been validated. The URL checker does not use domain reputation, DNS, or live threat feeds and cannot prove that a URL is safe.
+Sample ordinary and suspicious messages in English, Hindi, Gujarati, Bengali, Marathi, Telugu, Tamil, Urdu, Kannada, and Malayalam are covered by unit tests. These examples do not represent a comprehensive language evaluation; romanized language variants, paraphrases outside listed indicators, and evolving scam tactics remain limitations. The URL checker does not use domain reputation, DNS, or live threat feeds and cannot prove that a URL is safe.
 
 No verified training corpus or trained model is bundled. The historical synthetic examples in app/data/training_samples.json are retained for reference but are not loaded by the runtime or training utility. The default response reports analysisMethod as rule_based_baseline.
 
@@ -117,9 +154,9 @@ Configure SCAMSHIELD_MODEL_PATH to load the resulting artifact. Only load an art
 
 ## Configuration and privacy
 
-Copy .env.example as a reference and set environment variables in the shell or deployment environment. The Flask app does not load a .env file automatically. SCAMSHIELD_ALLOWED_ORIGINS controls CORS; set it to the exact frontend origins. SCAMSHIELD_MAX_CONTENT_LENGTH controls the request-body limit. SCAMSHIELD_MODEL_PATH is optional.
+For local development, place settings in `backend/.env` (use `.env.example` as a reference) or configure them in the process/deployment environment. The Flask application loads `backend/.env` with `python-dotenv` before provider initialization; process environment values take precedence. `SCAMSHIELD_ALLOWED_ORIGINS` controls CORS; set it to exact frontend origins. `SCAMSHIELD_MAX_CONTENT_LENGTH` controls the total request-body limit. `SCAMSHIELD_SCREENSHOT_MAX_BYTES` controls the screenshot file-size limit. `SCAMSHIELD_MODEL_PATH` is optional. `GEMINI_API_KEY` enables the preferred Gemini integration; `SCAMSHIELD_GEMINI_MODEL` selects the Gemini model (default `gemini-3.8-flash`); `SCAMSHIELD_GEMINI_TIMEOUT_SECONDS` accepts values from 1 to 50 seconds. The optional OpenAI fallback uses `OPENAI_API_KEY`, `SCAMSHIELD_OPENAI_MODEL`, and `SCAMSHIELD_OPENAI_TIMEOUT_SECONDS` only when Gemini is not configured.
 
-The service does not store or log submitted message text or URLs. It does not require API keys or credentials. Keep .env and model artifacts out of Git.
+The application does not write submitted messages, URLs, or screenshots to persistent storage, and does not include message, URL, image contents, or credentials in application logs. When AI analysis is enabled, submitted message text, screenshot bytes, or translation text is sent to the configured provider for processing; review that provider's data controls. Gemini API keys are sent only in the `x-goog-api-key` HTTPS request header and never placed in a URL or log. Keep API keys in backend environment variables, and keep `.env` and model artifacts out of Git.
 
 ## Tests
 

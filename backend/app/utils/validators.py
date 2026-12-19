@@ -3,6 +3,8 @@
 from flask import request
 from werkzeug.exceptions import BadRequest
 
+from .languages import LANGUAGE_NAMES, SUPPORTED_LANGUAGE_CODES
+
 
 class RequestValidationError(ValueError):
     """A safe, client-facing request error."""
@@ -36,7 +38,13 @@ def read_json_object() -> dict:
     return payload
 
 
-def required_text(payload: dict, field: str, max_length: int) -> str:
+def required_text(
+    payload: dict,
+    field: str,
+    max_length: int,
+    *,
+    preserve_whitespace: bool = False,
+) -> str:
     if field not in payload:
         raise RequestValidationError(
             "missing_field", f"{field} is required."
@@ -48,8 +56,7 @@ def required_text(payload: dict, field: str, max_length: int) -> str:
             "invalid_field", f"{field} must be a string."
         )
 
-    value = value.strip()
-    if not value:
+    if not value.strip():
         raise RequestValidationError(
             "empty_field", f"{field} must not be empty."
         )
@@ -59,20 +66,22 @@ def required_text(payload: dict, field: str, max_length: int) -> str:
             f"{field} must be {max_length} characters or fewer.",
             413,
         )
-    return value
+    return value if preserve_whitespace else value.strip()
 
 
-def requested_language(payload: dict) -> str:
-    value = payload.get("language", "en")
+def requested_language(payload: dict, field: str = "language", *, required: bool = False) -> str:
+    if required and field not in payload:
+        raise RequestValidationError("missing_field", f"{field} is required.")
+    value = payload.get(field, "en")
     if not isinstance(value, str):
-        raise RequestValidationError(
-            "invalid_language", "language must be en or hi."
-        )
+        raise RequestValidationError("invalid_language", f"{field} must be a supported language code.")
 
     language = value.strip().lower()
-    if language not in {"en", "hi"}:
+    if language not in SUPPORTED_LANGUAGE_CODES:
         raise RequestValidationError(
             "unsupported_language",
-            "Supported languages are English (en) and Hindi (hi).",
+            "Supported languages are: "
+            + ", ".join(f"{LANGUAGE_NAMES[code]} ({code})" for code in LANGUAGE_NAMES)
+            + ".",
         )
     return language

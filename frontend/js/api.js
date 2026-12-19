@@ -1,5 +1,6 @@
 const DEFAULT_API_BASE_URL = "http://127.0.0.1:5000";
 const REQUEST_TIMEOUT_MS = 15000;
+const SCREENSHOT_TIMEOUT_MS = 45000;
 const VALID_RISK_LEVELS = new Set(["LOW", "MEDIUM", "HIGH"]);
 
 export class ApiError extends Error {
@@ -48,6 +49,10 @@ function stringList(value) {
   return value.filter((item) => typeof item === "string" && item.trim()).map((item) => item.trim());
 }
 
+function optionalString(value) {
+  return typeof value === "string" ? value.trim() : "";
+}
+
 function normalizeWarningSigns(value) {
   if (!Array.isArray(value)) return [];
   return value
@@ -83,6 +88,15 @@ function validateAnalysisPayload(payload) {
     recommendations: stringList(payload.recommendations),
     language: typeof payload.language === "string" ? payload.language : "",
     analysisMethod: typeof payload.analysisMethod === "string" ? payload.analysisMethod : "",
+    analysisNote: optionalString(payload.analysisNote),
+    analysisComponents: stringList(payload.analysisComponents),
+    visualContext: optionalString(payload.visualContext),
+    suspiciousIndicators: stringList(payload.suspiciousIndicators),
+    inconsistencies: stringList(payload.inconsistencies),
+    possibleEditingIndicators: stringList(payload.possibleEditingIndicators),
+    scamPatterns: stringList(payload.scamPatterns),
+    uncertainty: optionalString(payload.uncertainty),
+    uncertaintyReasons: stringList(payload.uncertaintyReasons),
     requestId: typeof payload.requestId === "string" ? payload.requestId : ""
   };
 }
@@ -123,6 +137,45 @@ async function postAnalysis(path, body) {
   return validateAnalysisPayload(payload);
 }
 
+async function postScreenshot(file, language) {
+  if (!file || typeof file.name !== "string" || typeof file.size !== "number") {
+    throw new ApiError("Choose a valid image file to analyze.", 400, "invalid_file");
+  }
+  if (typeof FormData !== "function") {
+    throw new ApiError("Screenshot upload is not supported by this browser.", 0, "unsupported_browser");
+  }
+
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), SCREENSHOT_TIMEOUT_MS);
+
+  try {
+    const form = new FormData();
+    form.append("file", file, file.name);
+    form.append("language", language);
+    const response = await fetch(getApiBaseUrl() + "/api/analyze/screenshot", {
+      method: "POST",
+      body: form,
+      signal: controller.signal,
+      credentials: "omit",
+      cache: "no-store"
+    });
+    notifyServiceStatus(true);
+    const payload = await readJsonResponse(response);
+    if (!response.ok) throw errorFromPayload(payload, response.status);
+    return validateAnalysisPayload(payload);
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    if (error && error.name === "AbortError") {
+      notifyServiceStatus(false);
+      throw new ApiError("Screenshot analysis took too long. Please try again.", 0, "timeout");
+    }
+    notifyServiceStatus(false);
+    throw new ApiError("Unable to reach the screenshot analysis service. Check the backend and try again.", 0, "network_error");
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
+}
+
 export function analyzeMessage(message, language) {
   return postAnalysis("/api/analyze/message", { message, language });
 }
@@ -131,10 +184,52 @@ export function analyzeUrl(url, language) {
   return postAnalysis("/api/analyze/url", { url, language });
 }
 
+export function analyzeScreenshot(file, language) {
+  return postScreenshot(file, language);
+}
+
+export async function translateText(text, targetLanguage) {
+  if (typeof text !== "string" || !text.trim()) {
+    throw new ApiError("Enter English text to translate.", 400, "empty_field");
+  }
+  if (text.length > 10_000) {
+    throw new ApiError("Text exceeds the 10,000 character limit.", 413, "input_too_large");
+  }
+  const payload = await requestJson("/api/translate", {
+    method: "POST",
+    body: { text, targetLanguage }
+  });
+  if (
+    payload?.success !== true
+    || payload.sourceLanguage !== "en"
+    || payload.targetLanguage !== targetLanguage
+    || typeof payload.translatedText !== "string"
+    || !payload.translatedText.trim()
+  ) {
+    throw new ApiError("The translation service returned an incomplete response.", 200, "incomplete_response");
+  }
+  return { translatedText: payload.translatedText, sourceLanguage: "en", targetLanguage };
+}
+
 export async function checkHealth() {
   const payload = await requestJson("/api/health");
   if (!payload || payload.success !== true || payload.status !== "ok") {
     throw new ApiError("The analysis service is not ready.", 200, "unhealthy");
   }
-  return payload;
+  return {
+    ...payload,
+    capabilities: {
+      aiMessageAnalysis: payload.capabilities?.aiMessageAnalysis === true,
+      aiTranslation: payload.capabilities?.aiTranslation === true,
+      aiProviderIssue: typeof payload.capabilities?.aiProviderIssue === "string"
+        ? payload.capabilities.aiProviderIssue
+        : null,
+      screenshotVLMEndpoint: payload.capabilities?.screenshotVLMEndpoint === true,
+      screenshotVLM: payload.capabilities?.screenshotVLM === true,
+      screenshotImageValidation: payload.capabilities?.screenshotImageValidation === true,
+      screenshotMaxBytes: Number.isSafeInteger(payload.capabilities?.screenshotMaxBytes)
+        ? payload.capabilities.screenshotMaxBytes
+        : null
+    }
+  };
 }
