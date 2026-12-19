@@ -277,6 +277,34 @@ test("malformed and incomplete successful responses never become analysis result
   await assert.rejects(analyzeMessage("hello", "en"), (error) => error.code === "incomplete_response");
 });
 
+test("same-origin requests send same-origin credentials while cross-origin omits them", async () => {
+  const prevConfig = globalThis.window.SCAMSHIELD_CONFIG;
+  const prevLocation = globalThis.window.location;
+  let capturedCredentials;
+  globalThis.fetch = async (_url, options) => {
+    capturedCredentials = options.credentials;
+    return jsonResponse(successfulAnalysis());
+  };
+  try {
+    globalThis.window.location = { origin: "https://app.example" };
+    globalThis.window.SCAMSHIELD_CONFIG = { apiBaseUrl: "https://app.example" };
+    await analyzeMessage("Check this.", "en");
+    assert.equal(capturedCredentials, "same-origin");
+
+    globalThis.window.SCAMSHIELD_CONFIG = { apiBaseUrl: "" };
+    await analyzeMessage("Check this.", "en");
+    assert.equal(capturedCredentials, "same-origin");
+
+    globalThis.window.SCAMSHIELD_CONFIG = { apiBaseUrl: "https://other.example" };
+    await analyzeMessage("Check this.", "en");
+    assert.equal(capturedCredentials, "omit");
+  } finally {
+    globalThis.window.SCAMSHIELD_CONFIG = prevConfig;
+    if (prevLocation === undefined) delete globalThis.window.location;
+    else globalThis.window.location = prevLocation;
+  }
+});
+
 test("network failures return an unavailable error instead of a risk result", async () => {
   globalThis.fetch = async () => {
     throw new TypeError("offline");

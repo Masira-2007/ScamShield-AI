@@ -90,9 +90,9 @@ function renderAnalysis(container, result) {
     nlp_rules_and_ml: "methodMl",
     nlp_rules_and_ml_fallback: "methodMlFallback",
     ai_assisted_openai: "methodAi",
-    ai_assisted_gemini: "methodMl",
+    ai_assisted_gemini: "methodGemini",
     openai_vlm: "methodVlm",
-    gemini_vlm: "methodMl"
+    gemini_vlm: "methodGeminiVlm"
   };
   if (methodLabels[result.analysisMethod]) {
     card.appendChild(createElement("p", "result-method", t(methodLabels[result.analysisMethod])));
@@ -176,7 +176,7 @@ function apiErrorTranslationKey(error) {
     provider_rate_limited: "providerRateLimitedError",
     provider_model_unavailable: "providerModelError",
     provider_timeout: "errorTimeout",
-    provider_network_error: "errorNetwork",
+    provider_network_error: "providerUnavailableError",
     provider_invalid_response: "errorResponse",
     provider_unavailable: "providerUnavailableError",
     vlm_unavailable: "errorProvider",
@@ -285,7 +285,11 @@ function bindScanner({
     } catch (error) {
       lastResponse = null;
       lastErrorKey = apiErrorTranslationKey(error);
-      renderUnavailable(result, t(lastErrorKey));
+      const fallbackText =
+        getSelectedLanguage() === "en" && error?.message
+          ? error.message
+          : t(lastErrorKey);
+      renderUnavailable(result, fallbackText);
       scrollToResult(result);
     } finally {
       setBusy(false);
@@ -596,7 +600,21 @@ function initScreenshotScanner() {
     } catch (error) {
       lastResponse = null;
       lastErrorKey = apiErrorTranslationKey(error);
-      renderUnavailable(result, screenshotMessage(lastErrorKey));
+      const isAiTransient =
+        error?.code === "provider_timeout" ||
+        error?.code === "timeout" ||
+        error?.code === "provider_unavailable" ||
+        error?.code === "provider_network_error" ||
+        error?.code === "provider_rate_limited";
+      const baseMessage =
+        getSelectedLanguage() === "en" && error?.message
+          ? error.message
+          : screenshotMessage(lastErrorKey);
+      const displayMessage =
+        isAiTransient && getSelectedLanguage() === "en"
+          ? `${baseMessage} Live visual analysis could not be completed, so no risk score was generated. Do not trust the screenshot until you verify it through an official channel.`
+          : baseMessage;
+      renderUnavailable(result, displayMessage);
       if (BLOCKING_SCREENSHOT_PROVIDER_ISSUES.has(error?.code)) {
         capabilities = {
           ...capabilities,

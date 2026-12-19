@@ -245,6 +245,17 @@ Object.assign(ur, { providerCreditsError: "فراہم کنندہ کے اکاؤن
 Object.assign(kn, { providerCreditsError: "ಪೂರೈಕೆದಾರರ ಖಾತೆಯಲ್ಲಿ API ಕ್ರೆಡಿಟ್‌ಗಳಿಲ್ಲದ ಕಾರಣ ಲೈವ್ AI ಲಭ್ಯವಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸುವ ಮೊದಲು ಕ್ರೆಡಿಟ್ ಸೇರಿಸಿ.", providerRateLimitedError: "AI ಪೂರೈಕೆದಾರವು ವಿನಂತಿಗಳ ವೇಗವನ್ನು ಮಿತಿಗೊಳಿಸುತ್ತಿದೆ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸುವ ಮೊದಲು ಕಾಯಿರಿ.", providerModelError: "ಕಾನ್ಫಿಗರ್ ಮಾಡಿದ AI ಮಾದರಿ ಈ ಪೂರೈಕೆದಾರರ ಖಾತೆಗೆ ಲಭ್ಯವಿಲ್ಲ.", providerUnavailableError: "AI ಪೂರೈಕೆದಾರರು ಈ ವಿನಂತಿಯನ್ನು ಪೂರ್ಣಗೊಳಿಸಲಿಲ್ಲ; AI ಫಲಿತಾಂಶ ನೀಡಲಾಗಿಲ್ಲ." });
 Object.assign(ml, { providerCreditsError: "ദാതാവിന്റെ അക്കൗണ്ടിൽ API ക്രെഡിറ്റുകൾ ഇല്ലാത്തതിനാൽ ലൈവ് AI ലഭ്യമല്ല. വീണ്ടും ശ്രമിക്കുന്നതിന് മുമ്പ് ക്രെഡിറ്റുകൾ ചേർക്കുക.", providerRateLimitedError: "AI സേവനദാതാവ് അഭ്യർത്ഥനകളുടെ നിരക്ക് നിയന്ത്രിക്കുന്നു. വീണ്ടും ശ്രമിക്കുന്നതിന് മുമ്പ് കാത്തിരിക്കുക.", providerModelError: "ക്രമീകരിച്ച AI മോഡൽ ഈ സേവനദാതാവിന്റെ അക്കൗണ്ടിന് ലഭ്യമല്ല.", providerUnavailableError: "AI സേവനദാതാവിന് ഈ അഭ്യർത്ഥന പൂർത്തിയാക്കാനായില്ല; AI ഫലം നൽകിയിട്ടില്ല." });
 
+Object.assign(en, { methodGemini: "AI-assisted analysis: Google Gemini with local scam checks", methodGeminiVlm: "Screenshot analysis: Google Gemini Vision" });
+Object.assign(hi, { methodGemini: "AI-सहायित विश्लेषण: स्थानीय जाँच के साथ Google Gemini", methodGeminiVlm: "स्क्रीनशॉट विश्लेषण: Google Gemini Vision" });
+Object.assign(gu, { methodGemini: "AI-સહાયિત વિશ્લેષણ: સ્થાનિક તપાસ સાથે Google Gemini", methodGeminiVlm: "સ્ક્રીનશૉટ વિશ્લેષણ: Google Gemini Vision" });
+Object.assign(bn, { methodGemini: "AI-সহায়িত বিশ্লেষণ: স্থানীয় যাচাইসহ Google Gemini", methodGeminiVlm: "স্ক্রিনশট বিশ্লেষণ: Google Gemini Vision" });
+Object.assign(mr, { methodGemini: "AI-सहाय्यित विश्लेषण: स्थानिक तपासणीसह Google Gemini", methodGeminiVlm: "स्क्रीनशॉट विश्लेषण: Google Gemini Vision" });
+Object.assign(te, { methodGemini: "AI-సహాయక విశ్లేషణ: స్థానిక తనిఖీలతో Google Gemini", methodGeminiVlm: "స్క్రీన్‌షాట్ విశ్లేషణ: Google Gemini Vision" });
+Object.assign(ta, { methodGemini: "AI-உதவி பகுப்பாய்வு: உள்ளூர் சோதனைகளுடன் Google Gemini", methodGeminiVlm: "திரைப்பிடிப்பு பகுப்பாய்வு: Google Gemini Vision" });
+Object.assign(ur, { methodGemini: "AI معاون تجزیہ: مقامی جانچ کے ساتھ Google Gemini", methodGeminiVlm: "اسکرین شاٹ تجزیہ: Google Gemini Vision" });
+Object.assign(kn, { methodGemini: "AI-ಸಹಾಯದ ವಿಶ್ಲೇಷಣೆ: ಸ್ಥಳೀಯ ಪರಿಶೀಲನೆಗಳೊಂದಿಗೆ Google Gemini", methodGeminiVlm: "ಸ್ಕ್ರೀನ್‌ಶಾಟ್ ವಿಶ್ಲೇಷಣೆ: Google Gemini Vision" });
+Object.assign(ml, { methodGemini: "AI-സഹായത്തോടെയുള്ള വിശകലനം: പ്രാദേശിക പരിശോധനകൾക്കൊപ്പം Google Gemini", methodGeminiVlm: "സ്ക്രീൻഷോട്ട് വിശകലനം: Google Gemini Vision" });
+
 // Each supported locale is kept in one dictionary so labels and scanner copy stay in sync.
 const dictionaries = { en, hi, gu, bn, mr, te, ta, ur, kn, ml };
 

@@ -1,0 +1,8 @@
+{
+  "name": "ScamShield AI",
+  "description": "Analyze suspicious messages, URLs, and screenshots with ScamShield AI. Understand warning signs and safer next steps.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

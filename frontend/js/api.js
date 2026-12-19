@@ -1,5 +1,5 @@
-const DEFAULT_API_BASE_URL = "http://127.0.0.1:5000";
-const REQUEST_TIMEOUT_MS = 15000;
+const DEFAULT_API_BASE_URL = "";
+const REQUEST_TIMEOUT_MS = 30000;
 const SCREENSHOT_TIMEOUT_MS = 45000;
 const VALID_RISK_LEVELS = new Set(["LOW", "MEDIUM", "HIGH"]);
 
@@ -14,7 +14,18 @@ export class ApiError extends Error {
 
 function getApiBaseUrl() {
   const configured = window.SCAMSHIELD_CONFIG?.apiBaseUrl;
-  return (configured || DEFAULT_API_BASE_URL).trim().replace(/\/+$/, "");
+  const raw = typeof configured === "string" ? configured.trim() : DEFAULT_API_BASE_URL;
+  return raw === "null" ? "" : raw.replace(/\/+$/, "");
+}
+
+function getRequestCredentials() {
+  const base = getApiBaseUrl();
+  if (!base) return "same-origin";
+  const pageOrigin = window.location?.origin;
+  if (typeof pageOrigin === "string" && pageOrigin !== "null" && base === pageOrigin.replace(/\/+$/, "")) {
+    return "same-origin";
+  }
+  return "omit";
 }
 
 function notifyServiceStatus(available) {
@@ -25,12 +36,27 @@ function notifyServiceStatus(available) {
 async function readJsonResponse(response) {
   const responseText = await response.text();
   if (!responseText) {
+    if (response.status === 504) {
+      throw new ApiError("The request timed out before the server responded. Please try again.", response.status, "provider_timeout");
+    }
+    if (response.status === 502 || response.status === 503) {
+      throw new ApiError("The analysis service is temporarily unavailable. Please try again shortly.", response.status, "provider_unavailable");
+    }
     throw new ApiError("The analysis service returned an empty response.", response.status, "empty_response");
   }
 
   try {
     return JSON.parse(responseText);
   } catch {
+    if (response.redirected || /text\/html/i.test(response.headers?.get?.("content-type") || "")) {
+      throw new ApiError("Your session could not reach the analysis service. Please reload the page and try again.", response.status, "auth_redirect");
+    }
+    if (response.status === 504) {
+      throw new ApiError("The request timed out before the server responded. Please try again.", response.status, "provider_timeout");
+    }
+    if (response.status === 502 || response.status === 503) {
+      throw new ApiError("The analysis service is temporarily unavailable. Please try again shortly.", response.status, "provider_unavailable");
+    }
     throw new ApiError("The analysis service returned an invalid response.", response.status, "invalid_json");
   }
 }
@@ -112,7 +138,7 @@ async function requestJson(path, options = {}) {
       headers,
       body: options.body ? JSON.stringify(options.body) : undefined,
       signal: controller.signal,
-      credentials: "omit",
+      credentials: getRequestCredentials(),
       cache: "no-store"
     });
     notifyServiceStatus(true);
@@ -122,7 +148,6 @@ async function requestJson(path, options = {}) {
   } catch (error) {
     if (error instanceof ApiError) throw error;
     if (error && error.name === "AbortError") {
-      notifyServiceStatus(false);
       throw new ApiError("The request took too long. Please try again.", 0, "timeout");
     }
     notifyServiceStatus(false);
@@ -156,7 +181,7 @@ async function postScreenshot(file, language) {
       method: "POST",
       body: form,
       signal: controller.signal,
-      credentials: "omit",
+      credentials: getRequestCredentials(),
       cache: "no-store"
     });
     notifyServiceStatus(true);
@@ -166,8 +191,7 @@ async function postScreenshot(file, language) {
   } catch (error) {
     if (error instanceof ApiError) throw error;
     if (error && error.name === "AbortError") {
-      notifyServiceStatus(false);
-      throw new ApiError("Screenshot analysis took too long. Please try again.", 0, "timeout");
+      throw new ApiError("Screenshot analysis took too long. Please try again with a smaller or clearer image.", 0, "timeout");
     }
     notifyServiceStatus(false);
     throw new ApiError("Unable to reach the screenshot analysis service. Check the backend and try again.", 0, "network_error");

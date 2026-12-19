@@ -1,0 +1,24 @@
+{
+  "name": "scamshield-ai",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "ScamShield AI — Explainable scam and phishing assessment for suspicious messages, URLs, and screenshots.",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "build": "node --check server.js && node --check server/languages.js && node --check server/riskScoring.js && node --check server/nlpService.js && node --check server/urlAnalyzer.js && node --check server/validators.js && node --check server/imageValidator.js && node --check server/aiProviders.js && node --check server/messageService.js && node --check server/urlService.js && node --check server/vlmService.js && node --check server/translationService.js",
+    "lint": "npm run build",
+    "test": "node --test frontend/tests/*.test.mjs server/tests/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@google/genai": "^2.4.0",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "multer": "^2.5.0"
+  }
+}
