@@ -1,0 +1,20 @@
+# Python bytecode and runtime caches
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Local Python environments and package caches
+.venv/
+venv/
+.uv-cache/
+
+# Test runner caches
+.pytest_cache/
+pytest-cache-files-*/
+
+# Local secrets and machine-specific files
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
