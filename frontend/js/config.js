@@ -1,13 +1,14 @@
 const requestedApi = new URLSearchParams(window.location.search).get("api");
-const pageOrigin = window.location.origin && window.location.origin !== "null"
-  ? window.location.origin
-  : "";
-let apiBaseUrl = pageOrigin;
-if (requestedApi === "local") {
-  apiBaseUrl = "http://127.0.0.1:5000";
-} else if (requestedApi === "remote") {
-  apiBaseUrl = "https://scamshield-ai-api.vercel.app";
-}
+const PRODUCTION_API_BASE_URL = "https://scamshield-ai-api.vercel.app";
+const LOCAL_API_BASE_URL = "http://127.0.0.1:3000";
+const localHost = ["localhost", "127.0.0.1"].includes(window.location.hostname);
+const apiBaseUrl = requestedApi === "local"
+  ? LOCAL_API_BASE_URL
+  : requestedApi === "remote"
+    ? PRODUCTION_API_BASE_URL
+    : localHost
+      ? LOCAL_API_BASE_URL
+      : PRODUCTION_API_BASE_URL;
 
 window.SCAMSHIELD_CONFIG = {
   apiBaseUrl,

@@ -248,6 +248,13 @@ export async function checkHealth() {
       aiProviderIssue: typeof payload.capabilities?.aiProviderIssue === "string"
         ? payload.capabilities.aiProviderIssue
         : null,
+      aiProvider: typeof payload.capabilities?.aiProvider === "string"
+        ? payload.capabilities.aiProvider
+        : null,
+      geminiConfigured: payload.capabilities?.geminiConfigured === true,
+      geminiReachable: typeof payload.capabilities?.geminiReachable === "boolean"
+        ? payload.capabilities.geminiReachable
+        : null,
       screenshotVLMEndpoint: payload.capabilities?.screenshotVLMEndpoint === true,
       screenshotVLM: payload.capabilities?.screenshotVLM === true,
       screenshotImageValidation: payload.capabilities?.screenshotImageValidation === true,

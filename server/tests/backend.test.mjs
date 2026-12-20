@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MessageService } from "../messageService.js";
 import { URLService } from "../urlService.js";
-import { GeminiInteractionsProvider } from "../aiProviders.js";
+import { AIProviderError, GeminiInteractionsProvider } from "../aiProviders.js";
 import { validateScreenshotUpload } from "../imageValidator.js";
 import { RequestValidationError } from "../validators.js";
 
@@ -185,7 +185,9 @@ test("GeminiInteractionsProvider calls Interactions API with gemini-helium and h
   await provider.analyzeImage(validPngBuffer(10, 10), "image/png", "en");
   assert.equal(capturedArgs.input[0].type, "image");
   assert.equal(capturedArgs.input[0].mime_type, "image/png");
+  assert.equal(capturedArgs.input[0].data, validPngBuffer(10, 10).toString("base64"));
   assert.equal(capturedArgs.input[1].type, "text");
+  assert.equal(provider.lastReachable, true);
 
   // Fallback behavior when provider fails with auth error
   const failingProvider = new GeminiInteractionsProvider("test-key", "gemini-3.5-flash-lite", 10, {
@@ -199,7 +201,7 @@ test("GeminiInteractionsProvider calls Interactions API with gemini-helium and h
   });
   const service = new MessageService(failingProvider);
   const fallback = await service.analyze("Urgent: share your OTP immediately.", "en");
-  assert.equal(fallback.analysisMethod, "rule_based_fallback");
+  assert.equal(fallback.analysisMethod, "rule_based_baseline");
   assert.ok(fallback.analysisNote.includes("local scam-detection rules") || fallback.analysisNote.includes("local detection"));
 
   // Translation uses fast model directly; explicit gemini-helium timeout fails over to fast model
@@ -249,14 +251,19 @@ test("GeminiInteractionsProvider.fromEnvironment supports both GEMINI_API_KEY an
   const prevPrimary = process.env.GEMINI_API_KEY;
   const prevFallback = process.env.SCAMSHIELD_GEMINI_KEY;
   const prevModel = process.env.SCAMSHIELD_GEMINI_MODEL;
+  const prevCurrentModel = process.env.GEMINI_MODEL;
   try {
     delete process.env.GEMINI_API_KEY;
     process.env.SCAMSHIELD_GEMINI_KEY = "dummy-fallback-key";
-    process.env.SCAMSHIELD_GEMINI_MODEL = "gemini-3.8-flash";
+    process.env.SCAMSHIELD_GEMINI_MODEL = "gemini-3.5-flash-lite";
+    process.env.GEMINI_MODEL = "gemini-3.8-flash";
     const fromFallback = GeminiInteractionsProvider.fromEnvironment();
     assert.equal(fromFallback.isConfigured, true);
     assert.equal(fromFallback.keySource, "SCAMSHIELD_GEMINI_KEY");
-    assert.equal(fromFallback.model, "gemini-3.5-flash-lite");
+    assert.equal(fromFallback.model, "gemini-3.8-flash");
+
+    delete process.env.GEMINI_MODEL;
+    assert.equal(GeminiInteractionsProvider.fromEnvironment().model, "gemini-3.5-flash-lite");
 
     process.env.GEMINI_API_KEY = "dummy-primary-key";
     const fromPrimary = GeminiInteractionsProvider.fromEnvironment();
@@ -270,5 +277,67 @@ test("GeminiInteractionsProvider.fromEnvironment supports both GEMINI_API_KEY an
     else process.env.SCAMSHIELD_GEMINI_KEY = prevFallback;
     if (prevModel === undefined) delete process.env.SCAMSHIELD_GEMINI_MODEL;
     else process.env.SCAMSHIELD_GEMINI_MODEL = prevModel;
+    if (prevCurrentModel === undefined) delete process.env.GEMINI_MODEL;
+    else process.env.GEMINI_MODEL = prevCurrentModel;
   }
+});
+
+test("Gemini provider classifies DNS, authentication, quota, and malformed-response failures safely", async () => {
+  async function runFailure(makeError) {
+    let attempts = 0;
+    let failureCode = null;
+    const provider = new GeminiInteractionsProvider("mock-secret", "gemini-3.5-flash-lite", 20, {
+      interactions: {
+        create: async () => {
+          attempts += 1;
+          throw makeError();
+        },
+      },
+    });
+    await assert.rejects(provider.analyzeMessage("Harmless message", "en"), (error) => {
+      assert.ok(error instanceof AIProviderError);
+      failureCode = error.failureCode;
+      assert.doesNotMatch(error.message, /mock-secret/);
+      return true;
+    });
+    return { provider, attempts, failureCode };
+  }
+
+  const dns = await runFailure(() => {
+    const error = new TypeError("fetch failed");
+    error.cause = Object.assign(new Error("lookup failed"), { code: "ENOTFOUND" });
+    return error;
+  });
+  assert.equal(dns.provider.lastReachable, false);
+  assert.equal(dns.attempts, 2);
+  assert.equal(dns.failureCode, "provider_network_error");
+
+  const auth = await runFailure(() => Object.assign(new Error("credentials rejected"), { status: 401 }));
+  assert.equal(auth.provider.lastReachable, true);
+  assert.equal(auth.attempts, 1);
+  assert.equal(auth.failureCode, "provider_auth_failed");
+
+  const credits = await runFailure(() => Object.assign(new Error("billing credit balance exhausted"), {
+    status: 429,
+    error: { status: "CREDIT_BALANCE_EXHAUSTED" },
+  }));
+  assert.equal(credits.provider.lastReachable, true);
+  assert.equal(credits.attempts, 1);
+  assert.equal(credits.failureCode, "provider_credits_exhausted");
+
+  const limited = await runFailure(() => Object.assign(new Error("request rate limited"), { status: 429 }));
+  assert.equal(limited.failureCode, "provider_rate_limited");
+  assert.equal(limited.attempts, 2);
+
+  let invalidAttempts = 0;
+  const invalidProvider = new GeminiInteractionsProvider("mock-secret", "gemini-3.5-flash-lite", 20, {
+    interactions: { create: async () => { invalidAttempts += 1; return { output_text: "not-json" }; } },
+  });
+  await assert.rejects(invalidProvider.analyzeMessage("Harmless message", "en"), (error) => {
+    assert.ok(error instanceof AIProviderError);
+    assert.equal(error.failureCode, "provider_invalid_response");
+    return true;
+  });
+  assert.equal(invalidAttempts, 2);
+  assert.equal(invalidProvider.lastReachable, true);
 });

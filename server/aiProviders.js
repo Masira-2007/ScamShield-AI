@@ -1,6 +1,5 @@
 /** Server-side Google Gemini (@google/genai Interactions API) and optional OpenAI providers. */
 
-import { GoogleGenAI } from "@google/genai";
 import { LANGUAGE_NAMES } from "./languages.js";
 import { riskLevel } from "./riskScoring.js";
 import { RequestValidationError } from "./validators.js";
@@ -17,7 +16,6 @@ const UNSUPPORTED_GEMINI_MODELS = new Set([
   "gemini-2.0-flash",
   "gemini-2.0-pro",
   "gemini-2.0-flash-thinking",
-  "gemini-3.8-flash",
 ]);
 
 const CREDIT_ERROR_CODES = new Set([
@@ -46,6 +44,12 @@ const GEMINI_MODEL_CODES = new Set([
   "NOT_FOUND",
   "MODEL_NOT_FOUND",
   "MODEL_UNAVAILABLE",
+]);
+const GEMINI_CREDIT_ERROR_CODES = new Set([
+  "CREDIT_BALANCE_EXHAUSTED",
+  "INSUFFICIENT_QUOTA",
+  "INSUFFICIENT_CREDITS",
+  "BILLING_HARD_LIMIT_REACHED",
 ]);
 
 export const ASSESSMENT_SCHEMA = {
@@ -190,6 +194,17 @@ function classifyGeminiError(error) {
     return { status, providerCode: codeMatch, failureCode: "provider_auth_failed", retryable: false };
   }
   if (
+    GEMINI_CREDIT_ERROR_CODES.has(codeMatch || "") ||
+    [...GEMINI_CREDIT_ERROR_CODES].some((code) => upperMsg.includes(code))
+  ) {
+    return {
+      status: status || 429,
+      providerCode: codeMatch || "CREDIT_BALANCE_EXHAUSTED",
+      failureCode: "provider_credits_exhausted",
+      retryable: false,
+    };
+  }
+  if (
     status === 404 ||
     GEMINI_MODEL_CODES.has(codeMatch || "") ||
     upperMsg.includes("NOT_FOUND") ||
@@ -227,11 +242,15 @@ function classifyGeminiError(error) {
   if (status && status >= 500) {
     return { status, providerCode: codeMatch, failureCode: "provider_unavailable", retryable: true };
   }
+  const networkCode = [error?.code, error?.cause?.code, error?.cause?.cause?.code]
+    .filter((value) => typeof value === "string")
+    .join(" ")
+    .toUpperCase();
   if (
     error?.name === "TypeError" ||
     upperMsg.includes("FETCH FAILED") ||
-    upperMsg.includes("ECONN") ||
-    upperMsg.includes("ENOTFOUND")
+    upperMsg.includes("GETADDRINFO") ||
+    /\b(?:ECONN|ENOTFOUND|EAI_AGAIN|EAI_FAIL|EAI_NODATA|EHOSTUNREACH|ENETUNREACH)/.test(`${upperMsg} ${networkCode}`)
   ) {
     return { status, providerCode: codeMatch, failureCode: "provider_network_error", retryable: true };
   }
@@ -366,6 +385,22 @@ function withTimeout(promise, timeoutSeconds) {
   return Promise.race([promise, timeoutPromise]).finally(() => clearTimeout(timer));
 }
 
+function createLazyGeminiClient(apiKey) {
+  let clientPromise;
+  return {
+    interactions: {
+      create: async (request) => {
+        clientPromise ??= import("@google/genai").then(({ GoogleGenAI }) => new GoogleGenAI({
+          apiKey,
+          httpOptions: { headers: { "User-Agent": "aistudio-build" } },
+        }));
+        const client = await clientPromise;
+        return client.interactions.create(request);
+      },
+    },
+  };
+}
+
 async function fetchWithTimeout(url, options, timeoutSeconds) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutSeconds * 1000);
@@ -387,11 +422,12 @@ async function fetchWithTimeout(url, options, timeoutSeconds) {
 
 export class GeminiInteractionsProvider {
   providerName = "gemini";
+  lastReachable = null;
 
   constructor(
     apiKey,
     model = DEFAULT_GEMINI_MODEL,
-    timeoutSeconds = 35,
+    timeoutSeconds = 20,
     client = null,
     keySource = null
   ) {
@@ -399,7 +435,7 @@ export class GeminiInteractionsProvider {
     this.keySource = this._apiKey ? keySource : null;
     const requestedModel = (model || DEFAULT_GEMINI_MODEL).trim();
     if (!MODEL_NAME.test(requestedModel)) {
-      throw new Error("SCAMSHIELD_GEMINI_MODEL contains an invalid model identifier.");
+      throw new Error("GEMINI_MODEL contains an invalid model identifier.");
     }
     if (UNSUPPORTED_GEMINI_MODELS.has(requestedModel)) {
       console.warn(
@@ -416,10 +452,7 @@ export class GeminiInteractionsProvider {
     this._client =
       client ||
       (this._apiKey
-        ? new GoogleGenAI({
-            apiKey: this._apiKey,
-            httpOptions: { headers: { "User-Agent": "aistudio-build" } },
-          })
+        ? createLazyGeminiClient(this._apiKey)
         : null);
   }
 
@@ -432,7 +465,7 @@ export class GeminiInteractionsProvider {
   }
 
   static fromEnvironment() {
-    const rawTimeout = process.env.SCAMSHIELD_GEMINI_TIMEOUT_SECONDS || "35";
+    const rawTimeout = process.env.SCAMSHIELD_GEMINI_TIMEOUT_SECONDS || "20";
     const timeout = Number(rawTimeout);
     if (!Number.isFinite(timeout)) {
       throw new Error("SCAMSHIELD_GEMINI_TIMEOUT_SECONDS must be numeric.");
@@ -443,7 +476,7 @@ export class GeminiInteractionsProvider {
     const keySource = primaryKey ? "GEMINI_API_KEY" : fallbackKey ? "SCAMSHIELD_GEMINI_KEY" : null;
     return new GeminiInteractionsProvider(
       apiKey,
-      process.env.SCAMSHIELD_GEMINI_MODEL || DEFAULT_GEMINI_MODEL,
+      process.env.GEMINI_MODEL || process.env.SCAMSHIELD_GEMINI_MODEL || DEFAULT_GEMINI_MODEL,
       timeout,
       null,
       keySource
@@ -464,7 +497,7 @@ export class GeminiInteractionsProvider {
       validateAssessmentResult,
       this.model,
       14,
-      10
+      5
     );
   }
 
@@ -486,8 +519,8 @@ export class GeminiInteractionsProvider {
       ASSESSMENT_SCHEMA,
       validateAssessmentResult,
       this.model,
-      25,
-      12
+      14,
+      5
     );
   }
 
@@ -509,7 +542,7 @@ export class GeminiInteractionsProvider {
       validateTranslationResult,
       FAST_GEMINI_MODEL,
       12,
-      10
+      5
     );
     return result.translatedText;
   }
@@ -521,7 +554,7 @@ export class GeminiInteractionsProvider {
     validator,
     preferredModel = this.model,
     primaryTimeoutSeconds = 14,
-    retryTimeoutSeconds = 10
+    retryTimeoutSeconds = 5
   ) {
     if (!this.isConfigured) {
       throw new AIProviderError("AI provider is not configured.");
@@ -557,6 +590,7 @@ export class GeminiInteractionsProvider {
           }),
           perAttemptSeconds
         );
+        this.lastReachable = true;
 
         const rawText = interaction?.output_text?.trim();
         if (!rawText) {
@@ -580,6 +614,11 @@ export class GeminiInteractionsProvider {
           ? { status: error.httpStatus, providerCode: error.providerErrorCode, failureCode: error.failureCode, retryable: false }
           : classifyGeminiError(error);
         lastClassified = classified;
+        if (classified.failureCode === "provider_network_error") this.lastReachable = false;
+        else if (classified.failureCode === "provider_timeout") this.lastReachable = null;
+        else if (classified.status || (isProviderValidationError && classified.failureCode === "provider_invalid_response")) {
+          this.lastReachable = true;
+        }
         console.warn(
           `Gemini interactions request failed model=${activeModel} http_status=${classified.status || "none"} provider_error_code=${classified.providerCode || "none"} failure_code=${classified.failureCode}`
         );
@@ -596,7 +635,7 @@ export class GeminiInteractionsProvider {
           if (isProviderValidationError) throw error;
           break;
         }
-        await delay(150);
+        await delay(Math.min(600, 150 * (2 ** i)));
       }
     }
 

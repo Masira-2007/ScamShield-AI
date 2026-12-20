@@ -1,7 +1,7 @@
-import "dotenv/config";
 import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import dotenv from "dotenv";
 import express from "express";
 import cors from "cors";
 import multer from "multer";
@@ -15,6 +15,14 @@ import { RequestValidationError, requestedLanguage, requiredText } from "./serve
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FRONTEND_DIR = path.join(__dirname, "frontend");
+
+// Local development may keep private provider settings in backend/.env; Vercel
+// supplies the same values directly as environment variables. Existing process
+// variables take precedence because dotenv's default is override: false.
+dotenv.config({
+  path: [path.join(__dirname, ".env"), path.join(__dirname, "backend", ".env")],
+  quiet: true,
+});
 
 const MAX_MESSAGE_LENGTH = 10_000;
 const MAX_URL_LENGTH = 4_096;
@@ -110,6 +118,7 @@ const jsonParser = express.json({ limit: maxContentLength });
 
 app.get(["/api/health", "/health"], (_req, res) => {
   const providerConfigured = Boolean(aiProvider?.isConfigured);
+  const geminiConfigured = aiProvider?.providerName === "gemini" && providerConfigured;
   const providerIssue = aiProvider?.creditsExhausted ? "provider_credits_exhausted" : null;
   const providerEnabled = providerConfigured && providerIssue === null;
   res.json({
@@ -121,6 +130,9 @@ app.get(["/api/health", "/health"], (_req, res) => {
       aiProviderIssue: providerIssue,
       aiProvider: providerConfigured ? aiProvider.providerName : null,
       aiModel: providerConfigured ? aiProvider.model : null,
+      geminiConfigured,
+      // null means this server instance has not made a request that can confirm reachability.
+      geminiReachable: geminiConfigured ? aiProvider.lastReachable : null,
       screenshotVLMEndpoint: true,
       screenshotVLM: providerEnabled,
       screenshotImageValidation: true,

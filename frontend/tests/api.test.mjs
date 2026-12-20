@@ -204,7 +204,7 @@ test("health check calls the existing backend health endpoint", async () => {
     return jsonResponse({
       success: true,
       status: "ok",
-      capabilities: { aiMessageAnalysis: false, aiTranslation: false, aiProviderIssue: "provider_credits_exhausted", screenshotVLMEndpoint: true, screenshotVLM: false, screenshotImageValidation: true, screenshotMaxBytes: 4_200_000 }
+      capabilities: { aiMessageAnalysis: false, aiTranslation: false, aiProviderIssue: "provider_credits_exhausted", aiProvider: "gemini", geminiConfigured: true, geminiReachable: null, screenshotVLMEndpoint: true, screenshotVLM: false, screenshotImageValidation: true, screenshotMaxBytes: 4_200_000 }
     });
   };
 
@@ -216,6 +216,9 @@ test("health check calls the existing backend health endpoint", async () => {
   assert.equal(result.capabilities.screenshotVLM, false);
   assert.equal(result.capabilities.aiTranslation, false);
   assert.equal(result.capabilities.aiProviderIssue, "provider_credits_exhausted");
+  assert.equal(result.capabilities.aiProvider, "gemini");
+  assert.equal(result.capabilities.geminiConfigured, true);
+  assert.equal(result.capabilities.geminiReachable, null);
   assert.equal(result.capabilities.screenshotVLMEndpoint, true);
   assert.equal(result.capabilities.screenshotMaxBytes, 4_200_000);
 });

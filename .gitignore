@@ -8,6 +8,10 @@ __pycache__/
 venv/
 .uv-cache/
 
+# Node.js dependencies
+node_modules/
+.vercel/
+
 # Test runner caches
 .pytest_cache/
 pytest-cache-files-*/

@@ -1,5 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { translate } from "../js/translations.js";
+
+test("analysis method labels do not misidentify the configured provider", () => {
+  for (const language of ["en", "hi", "gu", "bn", "mr", "te", "ta", "ur", "kn", "ml"]) {
+    assert.doesNotMatch(translate("methodAi", language), /OpenAI/i);
+    assert.doesNotMatch(translate("methodVlm", language), /OpenAI/i);
+    assert.ok(translate("methodGemini", language).includes("Gemini"));
+    assert.ok(translate("methodGeminiVlm", language).includes("Gemini"));
+    assert.ok(translate("geminiDataDisclosure", language).length > 40);
+  }
+});
 
 test("language selection supports native scripts, persists, and applies Urdu RTL", async () => {
   const stored = new Map([["scamshield-language", "ur"]]);

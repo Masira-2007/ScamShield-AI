@@ -241,7 +241,7 @@ export class MessageService {
       }
       return {
         ...baseline,
-        analysisMethod: "rule_based_fallback",
+        analysisMethod: "rule_based_baseline",
         analysisNote,
       };
     }

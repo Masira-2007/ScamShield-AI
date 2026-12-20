@@ -115,6 +115,13 @@ async function checkAnalysisService() {
   }
 }
 
+window.addEventListener("scamshield:capabilities", (event) => {
+  const geminiEnabled = event.detail?.aiProvider === "gemini";
+  document.querySelectorAll("[data-gemini-disclosure]").forEach((element) => {
+    element.hidden = !geminiEnabled;
+  });
+});
+
 window.addEventListener("scamshield:service-status", (event) => {
   setServiceStatus(event.detail?.available === true);
 });
